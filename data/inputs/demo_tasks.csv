@@ -1,0 +1,6 @@
+request_id,applicant_name,amount,category,notes
+REQ-1001,Alice Johnson,149.50,Standard,First successful request
+REQ-1002,Bob Smith,0,Standard,This row should fail because amount is zero
+REQ-1003,Carla Reed,299.99,Priority,Second successful request
+FAIL-1004,David Khan,175.00,Priority,This row should fail because request id starts with FAIL
+REQ-1005,Emma Chen,89.25,Standard,Third successful request

@@ -1,0 +1,261 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>PortalFlow Demo Portal</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f7fb; margin: 0; padding: 32px; color: #1e293b; }
+    .container { max-width: 980px; margin: 0 auto; }
+    .card { background: white; padding: 24px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
+    .hidden { display: none; }
+    .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    label { display: block; font-weight: bold; margin-top: 14px; }
+    input, select, textarea { width: 100%; padding: 12px; margin-top: 6px; border-radius: 10px; border: 1px solid #d1d7e0; box-sizing: border-box; }
+    button, .link-button { margin-top: 18px; background: #2563eb; color: white; border: 0; padding: 12px 18px; border-radius: 10px; font-size: 16px; cursor: pointer; text-decoration: none; display: inline-block; }
+    .secondary { background: #475569; }
+    .success { background: #166534; }
+    .error { color: #b91c1c; font-weight: bold; }
+    .badge { display: inline-block; padding: 8px 12px; border-radius: 999px; color: white; font-weight: bold; }
+    .badge-success { background: #166534; }
+    .badge-fail { background: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 12px; text-align: left; }
+    .hint { margin-top: 16px; color: #475569; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section id="loginSection" class="card">
+      <h1>PortalFlow Demo Portal</h1>
+      <p>Use the demo credentials to test the browser automation workflow.</p>
+      <p id="loginError" class="error hidden">Invalid username or password.</p>
+      <label for="username">Username</label>
+      <input id="username" type="text" value="demo_admin" />
+      <label for="password">Password</label>
+      <input id="password" type="password" value="portal123" />
+      <button id="loginButton" type="button">Sign In</button>
+      <div class="hint">
+        <div><strong>Username:</strong> demo_admin</div>
+        <div><strong>Password:</strong> portal123</div>
+      </div>
+    </section>
+
+    <section id="dashboardSection" class="card hidden">
+      <div class="nav">
+        <h1>PortalFlow Dashboard</h1>
+        <button id="historyLink" class="secondary" type="button">Submission History</button>
+      </div>
+      <p>Submit a request. Successful rows produce a downloadable receipt. Failed rows return a visible error.</p>
+      <div class="grid">
+        <div>
+          <label for="requestId">Request ID</label>
+          <input id="requestId" type="text" />
+        </div>
+        <div>
+          <label for="applicantName">Applicant Name</label>
+          <input id="applicantName" type="text" />
+        </div>
+        <div>
+          <label for="amount">Amount</label>
+          <input id="amount" type="number" step="0.01" />
+        </div>
+        <div>
+          <label for="category">Category</label>
+          <select id="category">
+            <option>Standard</option>
+            <option>Priority</option>
+            <option>Urgent</option>
+          </select>
+        </div>
+      </div>
+      <label for="notes">Notes</label>
+      <textarea id="notes" rows="4"></textarea>
+      <button id="submitButton" type="button">Submit Request</button>
+    </section>
+
+    <section id="resultSection" class="card hidden">
+      <div id="statusBadge" class="badge badge-success">Submission Successful</div>
+      <h1 id="resultTitle">Submission Successful</h1>
+      <p id="statusMessage">Receipt is ready for download.</p>
+      <div id="resultDetails"></div>
+      <div style="margin-top: 20px; display: flex; gap: 16px;">
+        <button id="backToDashboard" class="secondary" type="button">Back to dashboard</button>
+        <button id="downloadReceipt" class="success hidden" type="button">Download receipt</button>
+      </div>
+    </section>
+
+    <section id="historySection" class="card hidden">
+      <div class="nav">
+        <h1>Submission History</h1>
+        <button id="backFromHistory" class="secondary" type="button">Back to dashboard</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Request ID</th>
+            <th>Applicant</th>
+            <th>Status</th>
+            <th>Submitted At</th>
+          </tr>
+        </thead>
+        <tbody id="historyTableBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const sections = {
+      login: document.getElementById('loginSection'),
+      dashboard: document.getElementById('dashboardSection'),
+      result: document.getElementById('resultSection'),
+      history: document.getElementById('historySection'),
+    };
+
+    const loginError = document.getElementById('loginError');
+    const historyTableBody = document.getElementById('historyTableBody');
+    const statusBadge = document.getElementById('statusBadge');
+    const resultTitle = document.getElementById('resultTitle');
+    const statusMessage = document.getElementById('statusMessage');
+    const resultDetails = document.getElementById('resultDetails');
+    const downloadReceiptButton = document.getElementById('downloadReceipt');
+
+    let submissions = [];
+    let currentReceiptCsv = '';
+    let currentResult = null;
+
+    function showSection(target) {
+      Object.values(sections).forEach((section) => section.classList.add('hidden'));
+      target.classList.remove('hidden');
+    }
+
+    function resetForm() {
+      document.getElementById('requestId').value = '';
+      document.getElementById('applicantName').value = '';
+      document.getElementById('amount').value = '';
+      document.getElementById('category').value = 'Standard';
+      document.getElementById('notes').value = '';
+    }
+
+    function nowString() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') +
+        ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+    }
+
+    function renderHistory() {
+      if (submissions.length === 0) {
+        historyTableBody.innerHTML = '<tr><td colspan="4">No submissions yet.</td></tr>';
+        return;
+      }
+      historyTableBody.innerHTML = submissions.map((row) => `
+        <tr>
+          <td>${row.request_id}</td>
+          <td>${row.applicant_name}</td>
+          <td>${row.status}</td>
+          <td>${row.submitted_at}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('loginButton').addEventListener('click', () => {
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value.trim();
+      if (username === 'demo_admin' && password === 'portal123') {
+        loginError.classList.add('hidden');
+        showSection(sections.dashboard);
+      } else {
+        loginError.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('submitButton').addEventListener('click', () => {
+      const requestId = document.getElementById('requestId').value.trim();
+      const applicantName = document.getElementById('applicantName').value.trim();
+      const amountRaw = document.getElementById('amount').value.trim();
+      const category = document.getElementById('category').value;
+      const notes = document.getElementById('notes').value.trim();
+      const amount = parseFloat(amountRaw);
+      const submittedAt = nowString();
+
+      const errors = [];
+      if (!requestId) errors.push('Request ID is required.');
+      if (!applicantName) errors.push('Applicant name is required.');
+      if (!(amount > 0)) errors.push('Amount must be greater than zero.');
+      if (requestId.toUpperCase().startsWith('FAIL')) errors.push('Request ID cannot start with FAIL in the demo portal.');
+
+      currentResult = {
+        request_id: requestId,
+        applicant_name: applicantName,
+        amount: amountRaw,
+        category,
+        notes,
+        submitted_at: submittedAt,
+      };
+
+      if (errors.length > 0) {
+        currentResult.status = 'FAILED';
+        currentResult.error_message = errors.join(' ');
+        submissions.push(currentResult);
+        statusBadge.textContent = 'Submission Failed';
+        statusBadge.className = 'badge badge-fail';
+        resultTitle.textContent = 'Submission Failed';
+        statusMessage.textContent = currentResult.error_message;
+        resultDetails.innerHTML = `
+          <div><strong>Request ID:</strong> ${requestId}</div>
+          <div><strong>Applicant:</strong> ${applicantName}</div>
+          <div><strong>Amount:</strong> ${amountRaw}</div>
+          <div><strong>Category:</strong> ${category}</div>
+        `;
+        downloadReceiptButton.classList.add('hidden');
+        showSection(sections.result);
+        renderHistory();
+        return;
+      }
+
+      currentResult.status = 'SUCCESS';
+      currentReceiptCsv = 'request_id,applicant_name,amount,category,notes,generated_at\n' +
+        `${requestId},${applicantName},${amountRaw},${category},${notes},${submittedAt}`;
+      submissions.push(currentResult);
+      statusBadge.textContent = 'Submission Successful';
+      statusBadge.className = 'badge badge-success';
+      resultTitle.textContent = 'Submission Successful';
+      statusMessage.textContent = 'Receipt is ready for download.';
+      resultDetails.innerHTML = `
+        <div><strong>Request ID:</strong> ${requestId}</div>
+        <div><strong>Applicant:</strong> ${applicantName}</div>
+        <div><strong>Amount:</strong> ${amountRaw}</div>
+        <div><strong>Category:</strong> ${category}</div>
+      `;
+      downloadReceiptButton.classList.remove('hidden');
+      showSection(sections.result);
+      renderHistory();
+    });
+
+    downloadReceiptButton.addEventListener('click', () => {
+      if (!currentResult || !currentReceiptCsv) return;
+      const blob = new Blob([currentReceiptCsv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${currentResult.request_id}_receipt.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+
+    document.getElementById('backToDashboard').addEventListener('click', () => {
+      resetForm();
+      showSection(sections.dashboard);
+    });
+
+    document.getElementById('historyLink').addEventListener('click', () => {
+      renderHistory();
+      showSection(sections.history);
+    });
+
+    document.getElementById('backFromHistory').addEventListener('click', () => {
+      showSection(sections.dashboard);
+    });
+  </script>
+</body>
+</html>
